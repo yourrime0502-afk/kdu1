@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Linecraft — 로컬 라인아트 변환 스튜디오</title>
+  <style>
+    :root {
+      --bg: #f6f6f4;
+      --surface: #ffffff;
+      --mat: #eaeae6;
+      --border: #e4e4e7;
+      --text: #18181b;
+      --muted: #71717a;
+      --accent: #2563eb;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(246, 246, 244, 0.95);
+      backdrop-filter: blur(6px);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 1400px; margin: 0 auto; padding: 0 24px; height: 64px;
+      display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    }
+    .brand { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      border: 1px solid transparent; cursor: pointer; transition: 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn-primary { background: #18181b; color: #fff; }
+    .btn-primary:hover { background: var(--accent); }
+    .btn-primary:disabled { background: #d4d4d8; cursor: not-allowed; }
+    .btn-outline { background: #fff; color: #18181b; border-color: var(--border); }
+    .btn-outline:hover { border-color: #a1a1aa; }
+
+    main {
+      flex: 1; max-width: 1400px; width: 100%; margin: 0 auto; padding: 24px;
+    }
+    .hero-head { margin-bottom: 20px; }
+    .hero-head h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+    .hero-head p { font-size: 14px; color: var(--muted); margin-top: 4px; }
+
+    .workspace {
+      display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 24px; align-items: start;
+    }
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 12px;
+    }
+    .meta { font-size: 12px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
+    .meta strong { color: var(--text); }
+    .toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .seg {
+      display: inline-flex; background: #e4e4e7; padding: 3px; border-radius: 8px; gap: 2px;
+    }
+    .seg button {
+      border: 0; background: transparent; padding: 6px 10px; border-radius: 6px;
+      font-size: 12px; font-weight: 500; color: #52525b; cursor: pointer;
+    }
+    .seg button.active {
+      background: #fff; color: #18181b; box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+
+    .stage {
+      position: relative; background: var(--mat); border: 1px solid var(--border);
+      border-radius: 12px; min-height: 520px; padding: 20px;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .stage.dragover { border-color: var(--accent); background: #eff6ff; }
+    .drop-hint {
+      position: absolute; inset: 12px; border: 2px dashed var(--accent); border-radius: 8px;
+      background: rgba(255,255,255,0.92); display: none; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 600; z-index: 15; pointer-events: none;
+    }
+    .stage.dragover .drop-hint { display: flex; }
+
+    .checkerboard {
+      background-color: #fff;
+      background-image:
+        linear-gradient(45deg, #e5e5e2 25%, transparent 25%),
+        linear-gradient(-45deg, #e5e5e2 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e5e5e2 75%),
+        linear-gradient(-45deg, transparent 75%, #e5e5e2 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
+    .compare-box {
+      position: relative; max-width: 100%; max-height: 66vh;
+      border-radius: 8px; overflow: hidden; border: 1px solid #d4d4d8;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06); cursor: ew-resize; user-select: none;
+      background: #fff;
+    }
+    .compare-box img {
+      display: block; max-width: 100%; max-height: 66vh; width: auto; height: auto;
+      pointer-events: none;
+    }
+    .orig-layer {
+      position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+    }
+    .orig-layer img { width: 100%; height: 100%; object-fit: contain; }
+    .divider {
+      position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent);
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.6); pointer-events: none;
+    }
+    .divider-handle {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 32px; height: 32px; border-radius: 50%; background: #fff;
+      border: 1px solid #d4d4d8; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; color: #18181b;
+    }
+    .corner-tag {
+      position: absolute; top: 10px; padding: 2px 8px; border-radius: 4px;
+      background: rgba(24,24,27,0.75); color: #fff; font-size: 11px; pointer-events: none;
+    }
+    .corner-tag.left { left: 10px; }
+    .corner-tag.right { right: 10px; }
+
+    .single-view {
+      max-width: 100%; max-height: 66vh; border-radius: 8px; overflow: hidden;
+      border: 1px solid #d4d4d8; background: #fff; display: none;
+    }
+    .single-view img { display: block; max-width: 100%; max-height: 66vh; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden;
+    }
+    .panel-section { padding: 18px; border-bottom: 1px solid #f4f4f5; }
+    .panel-section:last-child { border-bottom: 0; }
+    .panel-head {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+    }
+    .panel-title { font-size: 13px; font-weight: 700; }
+    .text-btn {
+      background: none; border: 0; font-size: 12px; color: var(--muted); cursor: pointer;
+    }
+    .text-btn:hover { color: var(--text); }
+
+    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .mode-btn {
+      text-align: left; padding: 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: #fafafa; cursor: pointer;
+    }
+    .mode-btn .m-title { font-size: 12px; font-weight: 600; color: var(--text); }
+    .mode-btn .m-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .mode-btn.active { background: #18181b; border-color: #18181b; }
+    .mode-btn.active .m-title { color: #fff; }
+    .mode-btn.active .m-sub { color: #d4d4d8; }
+
+    .preset-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .preset-btn {
+      padding: 6px 10px; font-size: 12px; font-weight: 500; border-radius: 6px;
+      border: 1px solid var(--border); background: #fff; color: #3f3f46; cursor: pointer;
+    }
+    .preset-btn:hover { background: #f4f4f5; }
+
+    .slider-row { margin-bottom: 14px; }
+    .slider-row:last-child { margin-bottom: 0; }
+    .slider-label {
+      display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;
+    }
+    .slider-val { font-family: ui-monospace, monospace; font-weight: 600; }
+    input[type="range"] {
+      width: 100%; accent-color: #18181b; cursor: pointer;
+    }
+
+    .theme-list { display: grid; gap: 6px; }
+    .theme-btn {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: #fff; font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .theme-btn.active { border-color: var(--accent); background: #eff6ff; color: #1e3a8a; }
+    .swatch {
+      width: 18px; height: 18px; border-radius: 4px; border: 1px solid #d4d4d8;
+      display: inline-flex; align-items: center; justify-content: center; margin-right: 8px;
+    }
+    .swatch i { width: 7px; height: 7px; border-radius: 50%; display: block; }
+    .theme-left { display: flex; align-items: center; }
+
+    .check-row {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px; margin: 12px 0; cursor: pointer;
+    }
+    .warn-msg { font-size: 11px; color: #b45309; margin-top: 8px; display: none; }
+    footer {
+      border-top: 1px solid var(--border); background: #fff; padding: 16px 24px;
+      text-align: center; font-size: 12px; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">Linecraft</div>
+      <button id="topDownloadBtn" class="btn btn-primary" type="button">이미지 다운로드</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero-head">
+      <h1>사진을 정교한 라인아트로 변환하세요</h1>
+      <p>외부 API나 서버 전송 없이 브라우저 내에서 즉시 선화·연필 스케치·건축 펜화로 변환하고 다운로드합니다.</p>
+    </div>
+
+    <div class="workspace">
+      <div>
+        <div class="toolbar">
+          <div class="meta" id="metaText">
+            <strong>샘플_건축_아치.png</strong> <span>·</span> <span>브라우저 내 로컬 처리</span>
+          </div>
+          <div class="toolbar-actions">
+            <div class="seg" id="viewTabs">
+              <button type="button" data-view="compare" class="active">분할 비교</button>
+              <button type="button" data-view="result">라인아트</button>
+              <button type="button" data-view="original">원본</button>
+            </div>
+            <button id="demoBtn" class="btn btn-outline" type="button">샘플 보기</button>
+            <button id="uploadBtn" class="btn btn-outline" type="button">사진 불러오기</button>
+          </div>
+        </div>
+
+        <input id="fileInput" type="file" accept="image/*" hidden />
+
+        <div class="stage" id="stage">
+          <div class="drop-hint">여기에 사진을 놓으면 즉시 변환됩니다</div>
+
+          <div class="compare-box" id="compareBox">
+            <img id="lineImg" alt="변환된 라인아트" />
+            <div class="orig-layer" id="origLayer">
+              <img id="origImg" alt="원본 이미지" />
+            </div>
+            <div class="divider" id="divider" style="left:50%">
+              <div class="divider-handle">↔</div>
+            </div>
+            <span class="corner-tag left">원본</span>
+            <span class="corner-tag right">라인아트</span>
+          </div>
+
+          <div class="single-view" id="resultOnlyWrap">
+            <img id="resultOnlyImg" alt="라인아트 결과" />
+          </div>
+
+          <div class="single-view" id="originalOnlyWrap">
+            <img id="originalOnlyImg" alt="원본 사진" />
+          </div>
+        </div>
+      </div>
+
+      <aside class="panel">
+        <div class="panel-section">
+          <div class="panel-head">
+            <span class="panel-title">변환 알고리즘</span>
+            <button id="resetBtn" class="text-btn" type="button">초기화</button>
+          </div>
+          <div class="mode-grid" id="modeGrid">
+            <button type="button" class="mode-btn active" data-mode="xdog">
+              <div class="m-title">잉크 펜화</div>
+              <div class="m-sub">깔끔한 윤곽선</div>
+            </button>
+            <button type="button" class="mode-btn" data-mode="pencil">
+              <div class="m-title">연필 스케치</div>
+              <div class="m-sub">부드러운 흑연 명암</div>
+            </button>
+            <button type="button" class="mode-btn" data-mode="sobel">
+              <div class="m-title">건축 제도</div>
+              <div class="m-sub">정밀한 엣지 추출</div>
+            </button>
+            <button type="button" class="mode-btn" data-mode="crosshatch">
+              <div class="m-title">펜 해칭</div>
+              <div class="m-sub">사선 음영 판화</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-head"><span class="panel-title">빠른 프리셋</span></div>
+          <div class="preset-wrap" id="presetGrid">
+            <button type="button" class="preset-btn" data-preset="ink">만화 선화</button>
+            <button type="button" class="preset-btn" data-preset="pencil">세밀 스케치</button>
+            <button type="button" class="preset-btn" data-preset="coloring">컬러링 도안</button>
+            <button type="button" class="preset-btn" data-preset="arch">건축 펜화</button>
+            <button type="button" class="preset-btn" data-preset="etch">동판화 해칭</button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-head"><span class="panel-title">세부 선화 조절</span></div>
+          <div class="slider-row">
+            <div class="slider-label"><span>선 감도 · 밀도</span><span class="slider-val" id="valThreshold">58</span></div>
+            <input id="slThreshold" type="range" min="10" max="95" value="58" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>선 굵기 · 범위</span><span class="slider-val" id="valDetail">4</span></div>
+            <input id="slDetail" type="range" min="1" max="10" value="4" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>잉크 농도 · 대비</span><span class="slider-val" id="valContrast">72</span></div>
+            <input id="slContrast" type="range" min="15" max="100" value="72" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-label"><span>질감 노이즈 정리</span><span class="slider-val" id="valSmoothing">1</span></div>
+            <input id="slSmoothing" type="range" min="0" max="5" value="1" />
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-head"><span class="panel-title">용지 및 잉크 색상</span></div>
+          <div class="theme-list" id="themeList">
+            <button type="button" class="theme-btn active" data-theme="classic">
+              <span class="theme-left"><span class="swatch" style="background:#fff"><i style="background:#121214"></i></span>백지 + 먹선</span>
+            </button>
+            <button type="button" class="theme-btn" data-theme="ivory">
+              <span class="theme-left"><span class="swatch" style="background:#f7f3e8"><i style="background:#2a221c"></i></span>미색지 + 목탄</span>
+            </button>
+            <button type="button" class="theme-btn" data-theme="blueprint">
+              <span class="theme-left"><span class="swatch" style="background:#14386b"><i style="background:#f0f6ff"></i></span>청사진 + 백선</span>
+            </button>
+            <button type="button" class="theme-btn" data-theme="darkroom">
+              <span class="theme-left"><span class="swatch" style="background:#121316"><i style="background:#f4f4f5"></i></span>흑지 + 백선</span>
+            </button>
+            <button type="button" class="theme-btn" data-theme="transparent">
+              <span class="theme-left"><span class="swatch checkerboard"><i style="background:#101012"></i></span>투명 배경 PNG</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-section">
+          <div class="panel-head"><span class="panel-title">이미지 저장</span></div>
+          <div class="seg" id="formatTabs" style="width:100%; display:grid; grid-template-columns:repeat(3,1fr)">
+            <button type="button" data-fmt="png" class="active">PNG</button>
+            <button type="button" data-fmt="jpeg">JPG</button>
+            <button type="button" data-fmt="webp">WebP</button>
+          </div>
+          <div id="jpgWarn" class="warn-msg">JPG는 투명 배경을 지원하지 않아 흰색 배경으로 저장됩니다.</div>
+          <label class="check-row">
+            <span>원본 고해상도 유지</span>
+            <input id="highResCheck" type="checkbox" checked />
+          </label>
+          <button id="downloadBtn" class="btn btn-primary" style="width:100%; padding:11px 16px" type="button">
+            PNG 파일로 다운로드
+          </button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer>Linecraft Studio · 모든 변환 처리는 외부 전송 없이 사용자 브라우저 안에서만 실행됩니다.</footer>
+
+  <script>
+    const THEMES = {
+      classic:     { paper: [255, 255, 255], ink: [18, 18, 20] },
+      ivory:       { paper: [247, 243, 232], ink: [42, 34, 28] },
+      blueprint:   { paper: [20, 56, 107],   ink: [240, 246, 255] },
+      darkroom:    { paper: [18, 19, 22],    ink: [244, 244, 245] },
+      transparent: { paper: null,            ink: [16, 16, 18] },
+    };
+
+    const PRESETS = {
+      ink:      { mode: 'xdog',       threshold: 58, detail: 4, contrast: 76, smoothing: 1 },
+      pencil:   { mode: 'pencil',     threshold: 52, detail: 6, contrast: 65, smoothing: 1 },
+      coloring: { mode: 'xdog',       threshold: 44, detail: 6, contrast: 90, smoothing: 3 },
+      arch:     { mode: 'sobel',      threshold: 62, detail: 3, contrast: 78, smoothing: 1 },
+      etch:     { mode: 'crosshatch', threshold: 55, detail: 4, contrast: 72, smoothing: 1 },
+    };
+
+    const state = {
+      mode: 'xdog',
+      threshold: 58,
+      detail: 4,
+      contrast: 72,
+      smoothing: 1,
+      theme: 'classic',
+      view: 'compare',
+      format: 'png',
+      split: 52,
+      fileName: '샘플_건축_아치.png',
+      sourceEl: null,
+      origW: 0,
+      origH: 0,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const previewCanvas = document.createElement('canvas');
+
+    function buildGaussianKernel(sigma) {
+      if (sigma <= 0.1) return new Float32Array([1]);
+      const r = Math.max(1, Math.ceil(sigma * 2.5));
+      const size = r * 2 + 1;
+      const k = new Float32Array(size);
+      const twoSigSq = 2 * sigma * sigma;
+      let sum = 0;
+      for (let i = -r; i <= r; i++) {
+        const v = Math.exp(-(i * i) / twoSigSq);
+        k[i + r] = v; sum += v;
+      }
+      for (let i = 0; i < size; i++) k[i] /= sum;
+      return k;
+    }
+
+    function gaussianBlur(src, w, h, sigma) {
+      if (sigma <= 0.15) return new Float32Array(src);
+      const k = buildGaussianKernel(sigma);
+      const r = (k.length - 1) >> 1;
+      const tmp = new Float32Array(w * h);
+      const dst = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) {
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+          let acc = 0;
+          for (let i = -r; i <= r; i++) {
+            const sx = Math.max(0, Math.min(w - 1, x + i));
+            acc += src[row + sx] * k[i + r];
+          }
+          tmp[row + x] = acc;
+        }
+      }
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          let acc = 0;
+          for (let i = -r; i <= r; i++) {
+            const sy = Math.max(0, Math.min(h - 1, y + i));
+            acc += tmp[sy * w + x] * k[i + r];
+          }
+          dst[y * w + x] = acc;
+        }
+      }
+      return dst;
+    }
+
+    function computeXDoG(lum, w, h, scale) {
+      const s1 = (0.45 + state.detail * 0.22) * scale;
+      const g1 = gaussianBlur(lum, w, h, s1);
+      const g2 = gaussianBlur(lum, w, h, s1 * 1.65);
+      const p = 14 + (state.threshold / 100) * 32;
+      const eps = -2.0 + ((100 - state.threshold) / 100) * 14.0;
+      const phi = 0.04 + (state.contrast / 100) * 0.18;
+      const ink = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) {
+        const dog = (1 + p) * g1[i] - p * g2[i];
+        ink[i] = dog >= eps ? 0 : Math.max(0, Math.min(1, -Math.tanh(phi * (dog - eps))));
+      }
+      return ink;
+    }
+
+    function computePencil(lum, w, h, scale) {
+      const inv = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) inv[i] = 255 - lum[i];
+      const blur = gaussianBlur(inv, w, h, (2.0 + state.detail * 1.45) * scale);
+      const gamma = 0.8 + (state.contrast / 100) * 2.2;
+      const bias = ((state.threshold - 50) / 50) * 0.18;
+      const ink = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) {
+        const v = blur[i] >= 254.5 ? 255 : Math.min(255, (lum[i] * 255) / (255 - blur[i]));
+        const d = Math.max(0, Math.min(1, 1 - v / 255 + bias));
+        const p = Math.pow(d, 1 / gamma);
+        ink[i] = p < 0.04 ? 0 : p;
+      }
+      return ink;
+    }
+
+    function computeSobel(lum, w, h, scale) {
+      const src = gaussianBlur(lum, w, h, Math.max(0.4, (state.detail - 1) * 0.25) * scale);
+      const mag = new Float32Array(w * h);
+      for (let y = 1; y < h - 1; y++) {
+        const r = y * w, pr = (y - 1) * w, nr = (y + 1) * w;
+        for (let x = 1; x < w - 1; x++) {
+          const gx = -src[pr+x-1] + src[pr+x+1] - 2*src[r+x-1] + 2*src[r+x+1] - src[nr+x-1] + src[nr+x+1];
+          const gy = -src[pr+x-1] - 2*src[pr+x] - src[pr+x+1] + src[nr+x-1] + 2*src[nr+x] + src[nr+x+1];
+          mag[r + x] = Math.sqrt(gx * gx + gy * gy);
+        }
+      }
+      const cutoff = 12 + ((100 - state.threshold) / 100) * 95;
+      const gain = 0.014 + (state.contrast / 100) * 0.045;
+      const ink = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) {
+        ink[i] = mag[i] <= cutoff ? 0 : Math.min(1, Math.tanh((mag[i] - cutoff) * gain));
+      }
+      return ink;
+    }
+
+    function computeCrosshatch(lum, w, h, scale) {
+      const contour = computeXDoG(lum, w, h, scale);
+      const toneMap = gaussianBlur(lum, w, h, 1.5 * scale);
+      const sp = Math.max(4, Math.round((3.5 + state.detail * 0.85) * scale));
+      const lw = Math.max(1, Math.round(1.1 * scale));
+      const midT = 135 + ((state.threshold - 50) / 50) * 45;
+      const darkT = 75 + ((state.threshold - 50) / 50) * 35;
+      const str = 0.45 + (state.contrast / 100) * 0.5;
+      const ink = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const idx = y * w + x;
+          let hVal = 0;
+          if (toneMap[idx] < midT && (((x + y) % sp + sp) % sp) < lw) hVal = str * 0.85;
+          if (toneMap[idx] < darkT && (((x - y) % sp + sp) % sp) < lw) hVal = Math.max(hVal, str);
+          ink[idx] = Math.min(1, Math.max(contour[idx], hVal));
+        }
+      }
+      return ink;
+    }
+
+    function renderToCanvas(source, canvas, maxDim) {
+      const nw = source.naturalWidth || source.width;
+      const nh = source.naturalHeight || source.height;
+      const sc = Math.min(1, maxDim / Math.max(nw, nh));
+      const w = Math.max(1, Math.round(nw * sc));
+      const h = Math.max(1, Math.round(nh * sc));
+      canvas.width = w; canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(source, 0, 0, w, h);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      const n = w * h;
+      const scaleFactor = Math.max(0.65, Math.max(w, h) / 1000);
+
+      let lum = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const j = i * 4;
+        lum[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+      }
+      if (state.smoothing > 0) lum = gaussianBlur(lum, w, h, state.smoothing * 0.65 * scaleFactor);
+
+      let ink;
+      if (state.mode === 'pencil') ink = computePencil(lum, w, h, scaleFactor);
+      else if (state.mode === 'sobel') ink = computeSobel(lum, w, h, scaleFactor);
+      else if (state.mode === 'crosshatch') ink = computeCrosshatch(lum, w, h, scaleFactor);
+      else ink = computeXDoG(lum, w, h, scaleFactor);
+
+      const theme = THEMES[state.theme];
+      const [ir, ig, ib] = theme.ink;
+      if (!theme.paper) {
+        for (let i = 0; i < n; i++) {
+          const j = i * 4;
+          d[j] = ir; d[j+1] = ig; d[j+2] = ib; d[j+3] = Math.round(ink[i] * 255);
+        }
+      } else {
+        const [pr, pg, pb] = theme.paper;
+        for (let i = 0; i < n; i++) {
+          const j = i * 4, t = ink[i], it = 1 - t;
+          d[j]   = Math.round(pr * it + ir * t);
+          d[j+1] = Math.round(pg * it + ig * t);
+          d[j+2] = Math.round(pb * it + ib * t);
+          d[j+3] = 255;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    let renderTimer = null;
+    function scheduleRender() {
+      if (!state.sourceEl) return;
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(() => {
+        renderToCanvas(state.sourceEl, previewCanvas, 1100);
+        const url = previewCanvas.toDataURL('image/png');
+        $('lineImg').src = url;
+        $('resultOnlyImg').src = url;
+        updateViewDisplay();
+      }, 25);
+    }
+
+    function updateViewDisplay() {
+      const isTrans = state.theme === 'transparent';
+      $('compareBox').classList.toggle('checkerboard', isTrans);
+      $('resultOnlyWrap').classList.toggle('checkerboard', isTrans);
+      $('compareBox').style.display = state.view === 'compare' ? 'block' : 'none';
+      $('resultOnlyWrap').style.display = state.view === 'result' ? 'block' : 'none';
+      $('originalOnlyWrap').style.display = state.view === 'original' ? 'block' : 'none';
+      $('jpgWarn').style.display = (isTrans && state.format === 'jpeg') ? 'block' : 'none';
+    }
+
+    function syncUI() {
+      $('valThreshold').textContent = state.threshold;
+      $('valDetail').textContent = state.detail;
+      $('valContrast').textContent = state.contrast;
+      $('valSmoothing').textContent = state.smoothing;
+      $('slThreshold').value = state.threshold;
+      $('slDetail').value = state.detail;
+      $('slContrast').value = state.contrast;
+      $('slSmoothing').value = state.smoothing;
+      document.querySelectorAll('#modeGrid button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+      document.querySelectorAll('#themeList button').forEach(b => b.classList.toggle('active', b.dataset.theme === state.theme));
+      document.querySelectorAll('#viewTabs button').forEach(b => b.classList.toggle('active', b.dataset.view === state.view));
+      document.querySelectorAll('#formatTabs button').forEach(b => b.classList.toggle('active', b.dataset.fmt === state.format));
+      $('downloadBtn').textContent = state.format.toUpperCase() + ' 파일로 다운로드';
+    }
+
+    function setSplit(pct) {
+      state.split = Math.max(2, Math.min(98, pct));
+      $('origLayer').style.clipPath = `inset(0 ${100 - state.split}% 0 0)`;
+      $('divider').style.left = state.split + '%';
+    }
+
+    function loadSampleScene() {
+      const c = document.createElement('canvas');
+      c.width = 960; c.height = 680;
+      const ctx = c.getContext('2d');
+      const sky = ctx.createLinearGradient(0, 0, 0, 420);
+      sky.addColorStop(0, '#c7d2e0'); sky.addColorStop(1, '#ede9e0');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, 960, 680);
+      ctx.fillStyle = '#d4cbb8'; ctx.fillRect(0, 430, 960, 250);
+      ctx.fillStyle = '#e6dfd1'; ctx.fillRect(180, 120, 600, 340);
+      ctx.fillStyle = '#3b352e';
+      ctx.beginPath(); ctx.arc(480, 310, 115, Math.PI, 0); ctx.lineTo(595, 460); ctx.lineTo(365, 460); ctx.closePath(); ctx.fill();
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#b7ad9a' : '#9c9280';
+        ctx.fillRect(380 + i * 8, 445 - i * 24, 200 - i * 16, 24);
+      }
+      [250, 710].forEach(cx => {
+        ctx.fillStyle = '#5c5346';
+        ctx.beginPath(); ctx.arc(cx, 230, 34, Math.PI, 0); ctx.lineTo(cx+34, 340); ctx.lineTo(cx-34, 340); ctx.closePath(); ctx.fill();
+      });
+      ctx.fillStyle = 'rgba(24,24,27,0.18)';
+      ctx.beginPath(); ctx.moveTo(0, 460); ctx.lineTo(960, 460); ctx.lineTo(960, 680); ctx.lineTo(0, 560); ctx.closePath(); ctx.fill();
+
+      const dataUrl = c.toDataURL('image/png');
+      const img = new Image();
+      img.onload = () => {
+        state.sourceEl = img; state.origW = img.width; state.origH = img.height;
+        state.fileName = '샘플_건축_아치.png';
+        $('origImg').src = dataUrl; $('originalOnlyImg').src = dataUrl;
+        $('metaText').innerHTML = `<strong>${state.fileName}</strong> <span>·</span> <span>${img.width} × ${img.height} px</span> <span>·</span> <span>로컬 처리</span>`;
+        scheduleRender();
+      };
+      img.src = dataUrl;
+    }
+
+    function loadFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        state.sourceEl = img; state.origW = img.naturalWidth; state.origH = img.naturalHeight;
+        state.fileName = file.name;
+        $('origImg').src = url; $('originalOnlyImg').src = url;
+        $('metaText').innerHTML = `<strong>${file.name}</strong> <span>·</span> <span>${state.origW} × ${state.origH} px</span> <span>·</span> <span>로컬 처리</span>`;
+        scheduleRender();
+      };
+      img.src = url;
+    }
+
+    function downloadResult() {
+      if (!state.sourceEl) return;
+      const out = document.createElement('canvas');
+      const maxDim = $('highResCheck').checked ? Math.min(3200, Math.max(state.origW, state.origH)) : 1100;
+      renderToCanvas(state.sourceEl, out, maxDim);
+
+      let finalCanvas = out;
+      if (state.format === 'jpeg' && state.theme === 'transparent') {
+        const comp = document.createElement('canvas');
+        comp.width = out.width; comp.height = out.height;
+        const c = comp.getContext('2d');
+        c.fillStyle = '#ffffff'; c.fillRect(0, 0, comp.width, comp.height); c.drawImage(out, 0, 0);
+        finalCanvas = comp;
+      }
+
+      const mime = state.format === 'jpeg' ? 'image/jpeg' : state.format === 'webp' ? 'image/webp' : 'image/png';
+      const ext = state.format === 'jpeg' ? 'jpg' : state.format;
+      const base = state.fileName.replace(/\.[^/.]+$/, '');
+      finalCanvas.toBlob((blob) => {
+        if (!blob) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${base}_lineart.${ext}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }, mime, state.format === 'png' ? undefined : 0.94);
+    }
+
+    $('uploadBtn').onclick = () => $('fileInput').click();
+    $('fileInput').onchange = (e) => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; };
+    $('demoBtn').onclick = loadSampleScene;
+    $('downloadBtn').onclick = downloadResult;
+    $('topDownloadBtn').onclick = downloadResult;
+    $('resetBtn').onclick = () => {
+      Object.assign(state, { mode: 'xdog', threshold: 58, detail: 4, contrast: 72, smoothing: 1, theme: 'classic' });
+      syncUI(); scheduleRender();
+    };
+
+    $('modeGrid').onclick = (e) => {
+      const btn = e.target.closest('[data-mode]');
+      if (!btn) return;
+      state.mode = btn.dataset.mode; syncUI(); scheduleRender();
+    };
+    $('presetGrid').onclick = (e) => {
+      const btn = e.target.closest('[data-preset]');
+      if (!btn) return;
+      Object.assign(state, PRESETS[btn.dataset.preset]); syncUI(); scheduleRender();
+    };
+    $('themeList').onclick = (e) => {
+      const btn = e.target.closest('[data-theme]');
+      if (!btn) return;
+      state.theme = btn.dataset.theme; syncUI(); scheduleRender();
+    };
+    $('viewTabs').onclick = (e) => {
+      const btn = e.target.closest('[data-view]');
+      if (!btn) return;
+      state.view = btn.dataset.view; syncUI(); updateViewDisplay();
+    };
+    $('formatTabs').onclick = (e) => {
+      const btn = e.target.closest('[data-fmt]');
+      if (!btn) return;
+      state.format = btn.dataset.fmt; syncUI(); updateViewDisplay();
+    };
+
+    [['slThreshold','threshold'], ['slDetail','detail'], ['slContrast','contrast'], ['slSmoothing','smoothing']].forEach(([id, key]) => {
+      $(id).oninput = (e) => { state[key] = Number(e.target.value); syncUI(); scheduleRender(); };
+    });
+
+    const stage = $('stage');
+    stage.ondragover = (e) => { e.preventDefault(); stage.classList.add('dragover'); };
+    stage.ondragleave = () => stage.classList.remove('dragover');
+    stage.ondrop = (e) => {
+      e.preventDefault(); stage.classList.remove('dragover');
+      if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+    };
+
+    let dragging = false;
+    const updateSplit = (x) => {
+      const r = $('compareBox').getBoundingClientRect();
+      if (r.width > 0) setSplit(((x - r.left) / r.width) * 100);
+    };
+    $('compareBox').onpointerdown = (e) => { dragging = true; updateSplit(e.clientX); };
+    window.addEventListener('pointermove', (e) => { if (dragging) updateSplit(e.clientX); });
+    window.addEventListener('pointerup', () => { dragging = false; });
+
+    syncUI();
+    setSplit(52);
+    loadSampleScene();
+  </script>
+</body>
+</html>
